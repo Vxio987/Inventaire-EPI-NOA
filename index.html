@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inventaire du bord</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b4f6c">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2f5f6,#0d1316);--card:light-dark(#fff,#151e22);--ink:light-dark(#11181b,#e7eef1);--mute:light-dark(#56656d,#93a4ac);--line:light-dark(#d6dee2,#25333a);--sea:light-dark(#0b4f6c,#0e3a4e);--seat:light-dark(#0b4f6c,#7cc4e4);--sea2:light-dark(#e3eef3,#16303b);--warn:light-dark(#d23f1c,#ff7a55);--warnbg:light-dark(#fdebe5,#3a1d15);--ok:light-dark(#1b7a4d,#4cc38a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.code,.brand{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05}
+a{color:inherit}button,.btn,input,select{font:inherit;font-size:16px}
+button,.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+.pri{background:var(--sea);border-color:var(--sea);color:#fff;font-weight:600}
+.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.top{background:var(--sea);color:#fff;padding:14px max(4vw,16px) 0}
+.tr{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1100px;margin:auto}
+.brand{font-size:30px;margin:0;flex:1;text-decoration:none;color:#fff}
+.st{font-size:14px;padding:6px 12px;border-radius:99px;background:rgba(255,255,255,.14);white-space:nowrap}
+.st.w{background:#ff7a55;color:#111}.st.ok::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#5fe0a0;margin-right:7px}
+nav{display:flex;gap:4px;overflow-x:auto;max-width:1100px;margin:10px auto 0}
+nav a{flex:none;color:#fff;text-decoration:none;padding:10px 14px;border-radius:10px 10px 0 0;font-weight:500;opacity:.85}
+nav a.on{background:var(--bg);color:var(--ink);opacity:1}
+
+main{max-width:1100px;margin:auto;padding:22px max(4vw,16px) 60px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.bar input{flex:1;min-height:48px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.sum>*{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;text-decoration:none;color:var(--mute)}
+.sum b{display:block;font:700 34px/1 "Barlow Condensed",sans-serif;color:var(--ink)}
+.sum .warn{border-color:var(--warn);background:var(--warnbg)}.sum .warn b{color:var(--warn)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.card{display:flex;flex-direction:column;gap:2px;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:16px 16px 14px;text-decoration:none;min-height:170px;align-items:stretch;text-align:left;font-size:15px}
+.card .code{font-size:46px;color:var(--seat)}
+.card .cn{font-weight:600;font-size:17px}.card .meta{margin-top:auto;padding-top:8px}.card i{color:var(--warn);font-style:normal;font-weight:600}
+.chk{font-size:13px;color:var(--mute)}
+.card.add{border-style:dashed;justify-content:center;align-items:center;color:var(--mute);font-weight:600}
+.empty{color:var(--mute);padding:18px 0}
+.back{display:inline-block;margin-bottom:12px;color:var(--mute)}
+.shead{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center;background:var(--sea2);border-radius:14px;padding:16px;margin-bottom:16px}
+.shead .code{font-size:60px;color:var(--seat);background:var(--card);border-radius:10px;padding:6px 14px}
+.shead h1{margin:0;font-size:32px;text-wrap:balance}.shead p{margin:2px 0}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:600px){.shead{grid-template-columns:auto minmax(0,1fr)}.shead .acts{grid-column:1/-1}.shead .code{font-size:44px}}
+.items{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.it{display:flex;gap:10px;align-items:center;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:8px 8px 8px 4px}
+.it.low{border-color:var(--warn);background:linear-gradient(90deg,var(--warnbg),var(--card) 60%)}
+.nm{flex:1;border:0;background:none;text-align:left;display:flex;flex-direction:column;align-items:flex-start;padding:6px 10px;min-height:44px}
+.nm b{font-size:17px}.nm span{font-size:14px;color:var(--mute)}.nm em{font-style:normal;font-weight:600;color:var(--seat);margin-left:4px}
+.nm .lw{color:var(--warn);font-weight:600;font-size:13px}
+.qt{display:flex;align-items:center;gap:6px;flex:none}
+.pm{width:48px;height:48px;padding:0;font-size:26px;border-radius:50%}
+.q{min-width:72px;height:56px;flex-direction:column;gap:0;border-color:transparent;background:var(--sea2);padding:0 10px}
+.q b{font:700 28px/1 "Barlow Condensed",sans-serif;white-space:nowrap}.q small{font-size:12px;color:var(--mute)}
+.low .q b{color:var(--warn)}
+@media(max-width:480px){.it{flex-wrap:wrap}.qt{width:100%;justify-content:flex-end;padding-right:4px}}
+.foot{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;align-items:center}
+h2.sec{font-size:26px;margin:6px 0 10px}h3{font-size:22px;margin:20px 0 8px}h3 a{text-decoration:none}
+.log{list-style:none;margin:0;padding:0}.log li{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.log time{color:var(--mute);white-space:nowrap}.log .d{font-weight:600;white-space:nowrap}.log .up{color:var(--ok)}.log .dn{color:var(--warn)}
+@media(max-width:520px){.log li{grid-template-columns:minmax(0,1fr) auto}.log time{grid-column:1/-1}}
+.labs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:14px}
+.lab{display:flex;gap:14px;align-items:center;background:#fff;color:#111;border:1.5px dashed #9aa;border-radius:10px;padding:12px;opacity:.45}
+.lab.on{opacity:1}
+.lab svg{width:120px;height:120px;flex:none}.lab .code{font-size:40px}.lab small{color:#555}
+.lab input{width:22px;height:22px;flex:none}
+.note{background:var(--sea2);border-radius:12px;padding:12px 14px;font-size:15px}
+.who{font-size:14px;color:var(--mute);margin-top:28px}
+.who button{min-height:36px;padding:0 10px;font-size:14px}
+@media print{
+  body{background:#fff}.top,.bar,.foot,.note,h2.sec,.who,#toast{display:none!important}
+  main{padding:0;max-width:none}.labs{grid-template-columns:1fr 1fr;gap:6mm}
+  .lab{opacity:1;border-radius:0;break-inside:avoid;height:55mm;padding:5mm}.lab:not(.on){display:none}.lab input{display:none}
+  .lab svg{width:44mm;height:44mm}
+}
+
+dialog{border:0;border-radius:16px;padding:0;width:min(520px,94vw);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(5,20,28,.55)}
+dialog form{padding:20px;display:grid;gap:12px}
+dialog h2{margin:0;font-size:28px}
+dialog label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+dialog input,dialog select{min-height:46px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.dact{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.dact span{flex:1}
+.del{color:var(--warn);border-color:var(--warn)}
+input.big{font:700 44px/1 "Barlow Condensed",sans-serif;text-align:center;min-height:74px}
+.hist{font-size:13px;color:var(--mute);max-height:120px;overflow:auto}
+.err{color:var(--warn);font-weight:600;margin:0}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#11181b;color:#fff;padding:12px 18px;border-radius:10px;font-size:15px;max-width:92vw;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="tr"><a class="brand" href="#">Inventaire du bord</a><span class="st" id="st">Connexion…</span></div>
+  <nav id="nav"><a href="#" data-v="home">Étagères</a><a href="#stock-bas" data-v="stock-bas">Stock bas</a><a href="#historique" data-v="historique">Historique</a><a href="#etiquettes" data-v="etiquettes">Étiquettes QR</a></nav>
+</header>
+<main id="app"><p class="empty">Chargement de l’inventaire…</p></main>
+
+<dialog id="dLogin"><form id="fLogin">
+  <h2>Bienvenue à bord</h2>
+  <p class="mute" style="margin:0">Ton prénom apparaîtra dans l’historique des modifications. Le code d’équipe t’est donné par le responsable de l’inventaire.</p>
+  <label>Prénom<input name="name" required maxlength="30" autocomplete="given-name"></label>
+  <label>Code d’équipe<input name="pin" required maxlength="30" autocomplete="off"></label>
+  <p class="err" id="eLogin" hidden></p>
+  <div class="dact"><span></span><button class="pri" id="bLogin">Entrer</button></div>
+</form></dialog>
+<dialog id="dItem"><form id="fItem">
+  <h2 id="tItem">Article</h2>
+  <label>Nom *<input name="name" required maxlength="90"></label>
+  <div class="two"><label>Référence<input name="ref" maxlength="60"></label><label>Taille / dimension<input name="size" maxlength="40"></label></div>
+  <div class="two"><label>Couleur<input name="color" maxlength="40"></label><label>Unité<input name="unit" maxlength="12" placeholder="pcs, m, L…"></label></div>
+  <div class="two"><label>Quantité<input name="qty" type="number" min="0" step="any" inputmode="decimal"></label><label>Seuil stock bas<input name="min" type="number" min="0" step="any" inputmode="decimal"></label></div>
+  <label>Étagère<select name="shelf"></select></label>
+  <label>Note<input name="note" maxlength="140"></label>
+  <div class="hist" id="hItem"></div>
+  <div class="dact"><button type="button" class="del" id="bDelItem">Supprimer</button><span></span><button type="button" data-close>Annuler</button><button class="pri">Enregistrer</button></div>
+</form></dialog>
+<dialog id="dCount"><form id="fCount">
+  <h2 id="tCount">Compter</h2>
+  <p class="mute" style="margin:0">Compte ce qu’il y a réellement sur l’étagère et saisis le total.</p>
+  <input name="n" class="big" type="number" min="0" step="any" inputmode="decimal" required>
+  <div class="dact"><span></span><button type="button" data-close>Annuler</button><button class="pri">Valider le compte</button></div>
+</form></dialog>
+<dialog id="dShelf"><form id="fShelf">
+  <h2 id="tShelf">Étagère</h2>
+  <label>Code (écrit sur l’étiquette) *<input name="code" required maxlength="12" placeholder="A1"></label>
+  <label>Nom<input name="name" maxlength="60" placeholder="Pièces pompes"></label>
+  <label>Emplacement<input name="location" maxlength="80" placeholder="Magasin pont 2, bâbord"></label>
+  <p class="mute" id="pShelf" style="margin:0;font-size:14px">Changer le code ou le nom ne change pas le QR code : l’étiquette déjà collée reste valable.</p>
+  <div class="dact"><button type="button" class="del" id="bDelShelf">Supprimer</button><span></span><button type="button" data-close>Annuler</button><button class="pri">Enregistrer</button></div>
+</form></dialog>
+<dialog id="dConf"><form id="fConf">
+  <h2>Confirmer</h2><p id="pConf" style="margin:0"></p>
+  <div class="dact"><span></span><button type="button" data-close>Annuler</button><button class="pri" style="background:var(--warn);border-color:var(--warn)">Supprimer</button></div>
+</form></dialog>
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+/* Cœur de l'appli : interface commune. L'adaptateur (Google Sheets ou Firebase) fournit les données. */
+window.startApp = function (A) {
+const $ = s => document.querySelector(s), app = $('#app');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls = {get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const r2 = n => Math.round(n*100)/100;
+const S = {base:ls.get('inv-cache',{shelves:[],items:[],at:0}), shelves:[], items:[], log:null, search:'', sel:null, pend:{}, me:ls.get('inv-user',null), ready:false};
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+const slug = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
+const fmt = t => t ? new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
+const byId = id => S.items.find(i => i.id === id);
+const shelfOf = id => S.shelves.find(s => s.id === id);
+const shelfCode = id => (shelfOf(id) || {}).code || '?';
+const byName = (a,b) => String(a.name).localeCompare(String(b.name),'fr',{numeric:true});
+const byCode = (a,b) => String(a.code).localeCompare(String(b.code),'fr',{numeric:true});
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),3200)}
+
+/* ---------- état local + modifs en attente ---------- */
+function applyLocal(st,op){
+  const it=op.id&&st.items.find(i=>i.id===op.id);
+  switch(op.t){
+    case 'delta': if(it) it.qty=Math.max(0,r2((+it.qty||0)+op.d)); break;
+    case 'count': if(it) it.qty=op.after; break;
+    case 'saveItem': {const i=st.items.findIndex(x=>x.id===op.item.id); if(i<0) st.items.push({...op.item}); else st.items[i]={...st.items[i],...op.item}; break}
+    case 'delItem': st.items=st.items.filter(x=>x.id!==op.id); break;
+    case 'saveShelf': {const i=st.shelves.findIndex(x=>x.id===op.shelf.id); if(i<0) st.shelves.push({...op.shelf}); else st.shelves[i]={...st.shelves[i],...op.shelf}; break}
+    case 'delShelf': st.items=st.items.filter(x=>x.shelf!==op.id); st.shelves=st.shelves.filter(x=>x.id!==op.id); break;
+    case 'check': {const s=st.shelves.find(x=>x.id===op.id); if(s){s.checkedAt=op.at; s.checkedBy=op.by} break}
+  }
+}
+function recompute(){const st={shelves:S.base.shelves.map(s=>({...s})),items:S.base.items.map(i=>({...i}))};for(const op of A.pending())applyLocal(st,op);S.shelves=st.shelves;S.items=st.items}
+function send(op){
+  op.uid=uid();op.at=Date.now();op.by=(S.me&&S.me.name)||'?';
+  const st={shelves:S.shelves,items:S.items};applyLocal(st,op);S.shelves=st.shelves;S.items=st.items;
+  A.send(op);render();status();
+}
+const qty = it => r2((+it.qty||0)+(S.pend[it.id]||0));
+const isLow = it => it.min!=null && it.min!=='' && qty(it) <= +it.min;
+const timers={};
+function bump(id,d){const it=byId(id);if(!it||qty(it)+d<0)return;S.pend[id]=(S.pend[id]||0)+d;clearTimeout(timers[id]);timers[id]=setTimeout(()=>commitPend(id),900);render()}
+function commitPend(id){clearTimeout(timers[id]);const d=S.pend[id];delete S.pend[id];const it=byId(id);if(!d||!it)return;const b=+it.qty||0;
+  send({t:'delta',id,d,name:it.name,shelfCode:shelfCode(it.shelf),log:{before:b,after:Math.max(0,r2(b+d)),kind:d>0?'entrée':'sortie'}})}
+
+/* ---------- vues ---------- */
+function row(it,showShelf){
+  const q=qty(it),low=isLow(it),sub=[it.ref,it.size,it.color].filter(Boolean).map(esc).join(' · ');
+  return `<li class="it${low?' low':''}"><button class="nm" data-a="editItem" data-id="${esc(it.id)}"><b>${esc(it.name)}</b><span>${sub}${showShelf?`<em>${esc(shelfCode(it.shelf))}</em>`:''}</span>${low?`<span class="lw">Stock bas · seuil ${esc(it.min)}</span>`:''}</button>
+  <div class="qt"><button class="pm" data-a="bump" data-d="-1" data-id="${esc(it.id)}" aria-label="Retirer 1">−</button><button class="q" data-a="count" data-id="${esc(it.id)}" aria-label="Saisir le compte"><b>${esc(q)}</b><small>${esc(it.unit||'')}</small></button><button class="pm" data-a="bump" data-d="1" data-id="${esc(it.id)}" aria-label="Ajouter 1">+</button></div></li>`;
+}
+function card(s){
+  const its=S.items.filter(i=>i.shelf===s.id),l=its.filter(isLow).length;
+  return `<a class="card" href="#etagere-${esc(s.id)}"><span class="code">${esc(s.code)}</span><span class="cn">${esc(s.name||'')}</span><span class="mute">${esc(s.location||'')}</span><span class="meta">${its.length} article${its.length>1?'s':''}${l?` · <i>${l} en stock bas</i>`:''}</span><span class="chk">${s.checkedAt?'Vérifiée le '+fmt(s.checkedAt):'Jamais vérifiée'}</span></a>`;
+}
+function vHome(){
+  const q=S.search.trim().toLowerCase();
+  if(q){const r=S.items.filter(i=>[i.name,i.ref,i.size,i.color,i.note].join(' ').toLowerCase().includes(q)).sort(byName);
+    return `<p class="mute">${r.length} résultat${r.length>1?'s':''}</p><ul class="items">${r.map(i=>row(i,true)).join('')}</ul>`}
+  const sh=[...S.shelves].sort(byCode),lowN=S.items.filter(isLow).length;
+  return `<div class="sum"><div><b>${S.shelves.length}</b>étagères</div><div><b>${S.items.length}</b>articles</div><a href="#stock-bas" class="${lowN?'warn':''}"><b>${lowN}</b>en stock bas</a></div>
+  <div class="grid">${sh.map(card).join('')}<button class="card add" data-a="newShelf">+ Nouvelle étagère</button></div>
+  ${!sh.length?`<p class="empty">${S.ready?'Aucune étagère pour l’instant. Crée la première, puis imprime son QR code dans « Étiquettes QR ».':'Chargement de l’inventaire…'}</p>`:''}
+  <div class="foot">${A.exportCsv?'<button data-a="csv">Exporter l’inventaire (CSV)</button>':''}${A.sheetHint?`<span class="mute">${esc(A.sheetHint)}</span>`:''}</div>
+  <p class="who">Connecté : <b>${esc(S.me?S.me.name:'')}</b> <button data-a="logout">Changer</button></p>`;
+}
+function vShelf(id){
+  const sh=shelfOf(id);if(!sh)return `<p class="empty">${S.ready?'Étagère introuvable.':'Chargement…'} <a href="#">Toutes les étagères</a></p>`;
+  const its=S.items.filter(i=>i.shelf===id).sort(byName);
+  return `<a class="back" href="#">← Toutes les étagères</a>
+  <section class="shead"><div class="code">${esc(sh.code)}</div><div><h1>${esc(sh.name||'Étagère '+sh.code)}</h1><p class="mute">${esc(sh.location||'')}</p><p class="chk">${sh.checkedAt?`Vérifiée le ${fmt(sh.checkedAt)} par ${esc(sh.checkedBy||'?')}`:'Jamais vérifiée'}</p></div>
+  <div class="acts"><button data-a="editShelf" data-id="${esc(id)}">Modifier</button><a class="btn" href="#etiquettes">QR code</a></div></section>
+  <ul class="items">${its.map(i=>row(i)).join('')||'<li class="empty">Aucun article sur cette étagère.</li>'}</ul>
+  <div class="foot"><button class="pri" data-a="newItem" data-id="${esc(id)}">+ Ajouter un article</button><button data-a="check" data-id="${esc(id)}">✓ Étagère vérifiée</button></div>`;
+}
+function vLow(){
+  const low=S.items.filter(isLow);if(!low.length)return `<h2 class="sec">Stock bas</h2><p class="empty">Rien sous le seuil. Tout est bon.</p>`;
+  return `<h2 class="sec">Stock bas · ${low.length} article${low.length>1?'s':''} à recommander</h2>`+[...S.shelves].sort(byCode).map(s=>{const l=low.filter(i=>i.shelf===s.id).sort(byName);return l.length?`<h3><a href="#etagere-${esc(s.id)}">${esc(s.code)} · ${esc(s.name||'')}</a></h3><ul class="items">${l.map(i=>row(i)).join('')}</ul>`:''}).join('');
+}
+const kindTxt={entrée:'Entrée',sortie:'Sortie',compte:'Compte',création:'Création',suppression:'Suppression'};
+let logBusy=false;
+function loadLog(){if(logBusy)return;logBusy=true;A.log().then(l=>{S.log=l||[]}).catch(()=>{S.log=S.log||'err'}).finally(()=>{logBusy=false;render()})}
+function vLog(){
+  if(S.log===null){loadLog();return `<p class="empty">Chargement de l’historique…</p>`}
+  if(S.log==='err')return `<p class="empty">Historique indisponible sans réseau. <button data-a="reloadLog">Réessayer</button></p>`;
+  return `<h2 class="sec">Historique des modifications</h2><div class="foot" style="margin:0 0 8px"><span class="mute">Les 300 dernières, toutes étagères confondues.</span><button data-a="reloadLog">Actualiser</button></div>
+  <ul class="log">${S.log.map(l=>{const d=l.after-l.before;return `<li><time>${fmt(l.at)}</time><span><b>${esc(l.name)}</b> <span class="mute">· ${esc(l.shelfCode||'')} · ${esc(kindTxt[l.kind]||l.kind)} · ${esc(l.by||'?')}</span></span><span class="d ${d>0?'up':'dn'}">${esc(l.before)} → ${esc(l.after)}</span></li>`}).join('')||'<li class="mute">Aucune modification pour l’instant.</li>'}</ul>`;
+}
+function qrSvg(text){
+  if(!window.qrcode)return '<svg viewBox="0 0 10 10"></svg>';
+  const q=qrcode(0,'M');q.addData(text);q.make();const n=q.getModuleCount();let p='';
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))p+=`M${c+4} ${r+4}h1v1h-1z`;
+  return `<svg viewBox="0 0 ${n+8} ${n+8}" shape-rendering="crispEdges"><rect width="${n+8}" height="${n+8}" fill="#fff"/><path d="${p}" fill="#000"/></svg>`;
+}
+function vLabels(){
+  const sh=[...S.shelves].sort(byCode);if(!S.sel)S.sel=new Set(sh.map(s=>s.id));
+  return `<h2 class="sec">Étiquettes QR</h2>
+  <p class="note">Chaque QR code ouvre directement la page de son étagère. Coche les étagères, appuie sur « Imprimer » (2 étiquettes par ligne sur une feuille A4), puis colle chaque étiquette sur son étagère. Pense à les plastifier : à bord, l’humidité abîme vite le papier.</p>
+  <div class="foot"><button class="pri" data-a="print">Imprimer (${sh.filter(s=>S.sel.has(s.id)).length})</button><button data-a="selAll">Tout cocher</button><button data-a="selNone">Tout décocher</button></div>
+  <div class="labs">${sh.map(s=>`<label class="lab${S.sel.has(s.id)?' on':''}"><input type="checkbox" data-sel="${esc(s.id)}" ${S.sel.has(s.id)?'checked':''}>${qrSvg(A.link(s.id))}<div><div class="code">${esc(s.code)}</div><div><b>${esc(s.name||'')}</b></div><small>${esc(s.location||'')}<br>Scanner pour voir et corriger l’inventaire</small></div></label>`).join('')||'<p class="empty">Crée d’abord des étagères.</p>'}</div>`;
+}
+function view(){const h=decodeURIComponent(location.hash.slice(1));if(h.startsWith('etagere-'))return['shelf',h.slice(8)];if(['stock-bas','historique','etiquettes'].includes(h))return[h];return['home']}
+function render(){
+  const [v,arg]=view(),key=v+(arg||'');
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===(v==='shelf'?'home':v)));
+  if(app.dataset.k!==key){app.dataset.k=key;app.innerHTML=(v==='home'?`<div class="bar"><input id="q" type="search" placeholder="Chercher un article, une référence…" aria-label="Rechercher" value="${esc(S.search)}"></div>`:'')+'<div id="vb"></div>';scrollTo(0,0);if(v==='historique')S.log=null}
+  $('#vb').innerHTML=v==='home'?vHome():v==='shelf'?vShelf(arg):v==='stock-bas'?vLow():v==='historique'?vLog():vLabels();
+}
+function status(){
+  const e=$('#st'),st=A.state(),n=st.pending;let t,c='';
+  if(n){t=`${n} modif. en attente d’envoi`;c='w'}
+  else if(st.online===true){t='À jour';c='ok'}
+  else if(st.online===false){t=S.base.at?`Hors ligne · données du ${fmt(S.base.at)}`:'Hors ligne';c='w'}
+  else t='Connexion…';
+  e.textContent=t;e.className='st '+c;
+}
+
+/* ---------- dialogues ---------- */
+let editing=null,counting=null,editShelf=null,confRes=null;
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
+function confirmBox(msg){$('#pConf').textContent=msg;$('#dConf').showModal();return new Promise(r=>confRes=r)}
+$('#fConf').addEventListener('submit',e=>{e.preventDefault();const r=confRes;confRes=null;$('#dConf').close();r&&r(true)});
+$('#dConf').addEventListener('close',()=>{const r=confRes;confRes=null;r&&r(false)});
+function openItem(id,shelf){
+  if(id&&S.pend[id])commitPend(id);
+  editing=id||null;const it=id?byId(id):{shelf},f=$('#fItem');if(id&&!it)return;
+  $('#tItem').textContent=id?'Modifier l’article':'Nouvel article';
+  f.shelf.innerHTML=[...S.shelves].sort(byCode).map(s=>`<option value="${esc(s.id)}">${esc(s.code)} · ${esc(s.name||'')}</option>`).join('');
+  ['name','ref','size','color','unit','note'].forEach(k=>f[k].value=it[k]||'');
+  f.qty.value=id?qty(it):'';f.min.value=it.min??'';f.shelf.value=it.shelf;
+  $('#bDelItem').hidden=!id;
+  const h=Array.isArray(S.log)?S.log.filter(l=>l.itemId===id).slice(0,6):[];
+  $('#hItem').innerHTML=h.length?'<b>Dernières modifs</b><br>'+h.map(l=>`${fmt(l.at)} · ${esc(l.before)} → ${esc(l.after)} · ${esc(l.by)}`).join('<br>'):'';
+  $('#dItem').showModal();
+}
+$('#fItem').addEventListener('submit',e=>{
+  e.preventDefault();const f=new FormData(e.target),num=v=>v===''||v==null?null:Math.max(0,+v),tx=k=>String(f.get(k)||'').trim();
+  const d={name:tx('name'),ref:tx('ref'),size:tx('size'),color:tx('color'),unit:tx('unit'),note:tx('note'),shelf:f.get('shelf'),min:num(f.get('min'))};
+  if(!d.name)return;const q=num(f.get('qty'))??0;
+  if(editing){const it=byId(editing);if(it){const b=+it.qty||0;send({t:'saveItem',id:it.id,item:{id:it.id,...d,qty:q},name:d.name,shelfCode:shelfCode(d.shelf),log:q!==b?{before:b,after:q,kind:'compte'}:null})}}
+  else{const id='i'+uid();send({t:'saveItem',id,item:{id,...d,qty:q},name:d.name,shelfCode:shelfCode(d.shelf),log:{before:0,after:q,kind:'création'}})}
+  $('#dItem').close();
+});
+$('#bDelItem').addEventListener('click',async()=>{const it=byId(editing);if(!it)return;$('#dItem').close();
+  if(!await confirmBox(`Supprimer « ${it.name} » de l’inventaire ?`))return;
+  send({t:'delItem',id:it.id,name:it.name,shelfCode:shelfCode(it.shelf),log:{before:+it.qty||0,after:0,kind:'suppression'}})});
+function openCount(id){if(S.pend[id])commitPend(id);const it=byId(id);if(!it)return;counting=id;$('#tCount').textContent=it.name;const f=$('#fCount');f.n.value=qty(it);$('#dCount').showModal();f.n.select()}
+$('#fCount').addEventListener('submit',e=>{e.preventDefault();const it=byId(counting),v=e.target.n.value;$('#dCount').close();if(!it||v==='')return;
+  const b=+it.qty||0,a=Math.max(0,r2(+v));if(a===b)return;send({t:'count',id:it.id,after:a,name:it.name,shelfCode:shelfCode(it.shelf),log:{before:b,after:a,kind:'compte'}})});
+function openShelf(id){editShelf=id||null;const s=id?shelfOf(id):{},f=$('#fShelf');$('#tShelf').textContent=id?'Modifier l’étagère':'Nouvelle étagère';
+  ['code','name','location'].forEach(k=>f[k].value=s[k]||'');$('#bDelShelf').hidden=!id;$('#pShelf').hidden=!id;$('#dShelf').showModal()}
+$('#fShelf').addEventListener('submit',e=>{
+  e.preventDefault();const f=new FormData(e.target),d={code:String(f.get('code')||'').trim().toUpperCase(),name:String(f.get('name')||'').trim(),location:String(f.get('location')||'').trim()};if(!d.code)return;
+  if(editShelf){send({t:'saveShelf',id:editShelf,shelf:{id:editShelf,...d}})}
+  else{let id=slug(d.code)||'e'+uid().slice(-5),n=2;const b=id;while(shelfOf(id))id=b+'-'+n++;if(S.sel)S.sel.add(id);send({t:'saveShelf',id,shelf:{id,...d}});location.hash='etagere-'+id}
+  $('#dShelf').close();
+});
+$('#bDelShelf').addEventListener('click',async()=>{const s=shelfOf(editShelf);if(!s)return;$('#dShelf').close();const n=S.items.filter(i=>i.shelf===s.id).length;
+  if(!await confirmBox(`Supprimer l’étagère ${s.code}${n?` et ses ${n} article(s)`:''} ? Son QR code ne fonctionnera plus.`))return;
+  location.hash='';send({t:'delShelf',id:s.id})});
+function login(err){const f=$('#fLogin');if(S.me){f.name.value=S.me.name;f.pin.value=''}$('#eLogin').hidden=!err;$('#eLogin').textContent=err||'';$('#dLogin').showModal()}
+$('#dLogin').addEventListener('cancel',e=>{if(!S.me)e.preventDefault()});
+$('#fLogin').addEventListener('submit',async e=>{
+  e.preventDefault();const name=e.target.name.value.trim(),pin=e.target.pin.value.trim().toUpperCase();if(!name||!pin)return;
+  const b=$('#bLogin');b.disabled=true;b.textContent='Vérification…';
+  try{await A.login(name,pin);S.me={name,pin};ls.set('inv-user',S.me);$('#dLogin').close();started?A.refresh&&A.refresh():start()}
+  catch(err){$('#eLogin').hidden=false;$('#eLogin').textContent=String(err&&err.message||err).includes('PIN')?'Code d’équipe incorrect.':'Impossible de vérifier le code : vérifie le réseau.'}
+  b.disabled=false;b.textContent='Entrer';
+});
+function csv(){const c=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const rows=[['Étagère','Article','Référence','Taille','Couleur','Quantité','Unité','Seuil','Note']];
+  [...S.items].sort((a,b)=>shelfCode(a.shelf).localeCompare(shelfCode(b.shelf),'fr',{numeric:true})||byName(a,b)).forEach(i=>rows.push([shelfCode(i.shelf),i.name,i.ref,i.size,i.color,String(qty(i)).replace('.',','),i.unit,i.min,i.note]));
+  return '﻿'+rows.map(r=>r.map(c).join(';')).join('\r\n')}
+
+/* ---------- événements ---------- */
+app.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;const id=b.dataset.id;
+  switch(b.dataset.a){
+    case 'bump':bump(id,+b.dataset.d);break;
+    case 'count':openCount(id);break;
+    case 'editItem':openItem(id);break;
+    case 'newItem':openItem(null,id);break;
+    case 'newShelf':openShelf();break;
+    case 'editShelf':openShelf(id);break;
+    case 'check':{const s=shelfOf(id);send({t:'check',id});toast(`Étagère ${s.code} marquée vérifiée.`);break}
+    case 'print':if(![...S.sel].some(x=>shelfOf(x)))return toast('Coche au moins une étagère.');window.print();break;
+    case 'selAll':S.sel=new Set(S.shelves.map(s=>s.id));render();break;
+    case 'selNone':S.sel=new Set();render();break;
+    case 'csv':A.exportCsv(csv());break;
+    case 'reloadLog':S.log=null;render();break;
+    case 'logout':login();break;
+  }
+});
+app.addEventListener('change',e=>{const id=e.target.dataset.sel;if(id==null)return;e.target.checked?S.sel.add(id):S.sel.delete(id);render()});
+app.addEventListener('input',e=>{if(e.target.id==='q'){S.search=e.target.value;$('#vb').innerHTML=vHome()}});
+addEventListener('hashchange',render);
+
+/* ---------- démarrage ---------- */
+let started=false;
+const cb={
+  data(d){S.base={shelves:d.shelves||[],items:d.items||[],at:Date.now()};ls.set('inv-cache',S.base);S.ready=true;recompute();render();status()},
+  status,
+  badPin(){login('Code d’équipe incorrect ou changé. Saisis-le à nouveau.')}
+};
+function start(){started=true;A.init(cb,()=>S.me)}
+if(A.start&&!location.hash)location.hash='etagere-'+A.start;
+recompute();render();status();
+if(S.me)start();else login();
+};
+</script>
+<script type="module">
+/* Adaptateur Firebase (Firestore + connexion anonyme), avec mode hors ligne. */
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot,
+         setDoc, writeBatch, increment, query, orderBy, limit, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+/* ▶ À FAIRE : remplace ce bloc par la configuration de TON projet Firebase
+   (Console Firebase › Paramètres du projet › Vos applications › Config). */
+const firebaseConfig = {
+  apiKey: "AIzaSyDstfhKX2sO5mpMs8vQjrlNguPTHRLimcw",
+  authDomain: "inventaire-bord.firebaseapp.com",
+  projectId: "inventaire-bord",
+  storageBucket: "inventaire-bord.firebasestorage.app",
+  messagingSenderId: "503338068592",
+  appId: "1:503338068592:web:535853e13e21a57910a2b5"
+};
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+const fb = initializeApp(firebaseConfig);
+const auth = getAuth(fb);
+const db = initializeFirestore(fb, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const st = { shelves: [], items: [] };
+let cb, online = null, inflight = 0, unsubs = [], got = { s: false, i: false };
+
+function onErr(e) { if (e && e.code === 'permission-denied') cb.badPin(); online = false; cb.status(); }
+function snap(key, field) {
+  return onSnapshot(collection(db, field), { includeMetadataChanges: true }, s => {
+    st[field] = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    got[key] = true;
+    online = !s.metadata.fromCache;
+    if (got.s && got.i) cb.data({ shelves: st.shelves, items: st.items });
+    cb.status();
+  }, onErr);
+}
+function subscribe() {
+  unsubs.forEach(u => u());
+  got = { s: false, i: false };
+  unsubs = [snap('s', 'shelves'), snap('i', 'items')];
+}
+addEventListener('online', () => cb && cb.status());
+addEventListener('offline', () => { online = false; cb && cb.status(); });
+
+function exportCsv(text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'Inventaire du bord.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+window.startApp({
+  link: id => location.origin + location.pathname + '#etagere-' + id,
+  async login(name, pin) {
+    const u = auth.currentUser || (await signInAnonymously(auth)).user;
+    try { await setDoc(doc(db, 'members', u.uid), { name, pin, at: Date.now() }); }
+    catch (e) { if (e.code === 'permission-denied') throw new Error('PIN'); throw e; }
+  },
+  init(c) {
+    cb = c;
+    onAuthStateChanged(auth, u => { if (u) subscribe(); else cb.badPin(); });
+  },
+  refresh: () => subscribe(),
+  send(op) {
+    const b = writeBatch(db), now = op.at, by = op.by;
+    const L = () => op.log && b.set(doc(collection(db, 'log')), { itemId: op.id || '', name: op.name || '', shelfCode: op.shelfCode || '',
+      before: op.log.before, after: op.log.after, kind: op.log.kind, by, at: now });
+    switch (op.t) {
+      case 'delta': b.update(doc(db, 'items', op.id), { qty: increment(op.d), updatedAt: now, updatedBy: by }); L(); break;
+      case 'count': b.update(doc(db, 'items', op.id), { qty: op.after, updatedAt: now, updatedBy: by }); L(); break;
+      case 'saveItem': { const { id, ...d } = op.item; b.set(doc(db, 'items', id), { ...d, updatedAt: now, updatedBy: by }, { merge: true }); L(); break; }
+      case 'delItem': b.delete(doc(db, 'items', op.id)); L(); break;
+      case 'saveShelf': { const { id, ...d } = op.shelf; b.set(doc(db, 'shelves', id), d, { merge: true }); break; }
+      case 'delShelf': st.items.filter(i => i.shelf === op.id).forEach(i => b.delete(doc(db, 'items', i.id))); b.delete(doc(db, 'shelves', op.id)); break;
+      case 'check': b.update(doc(db, 'shelves', op.id), { checkedAt: now, checkedBy: by }); break;
+    }
+    inflight++;
+    b.commit().catch(e => { if (e.code === 'permission-denied') cb.badPin(); })
+      .finally(() => { inflight--; cb.status(); });
+  },
+  pending: () => [],
+  state: () => ({ online, pending: inflight }),
+  async log() {
+    const s = await getDocs(query(collection(db, 'log'), orderBy('at', 'desc'), limit(300)));
+    return s.docs.map(d => d.data());
+  },
+  exportCsv
+});
+</script>
+
+</body>
+</html>
