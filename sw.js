@@ -1,10 +1,20 @@
 /* Service worker : garde l'appli en mémoire pour qu'elle s'ouvre même sans réseau. */
-const CACHE = 'inventaire-v1';
+const CACHE = 'inventaire-v2';
 const CORE = ['./', './index.html', './manifest.json', './icon.svg'];
 const LIBS = ['www.gstatic.com', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+// Bibliothèques mises en mémoire dès la première ouverture (sinon l'appli ne démarre pas hors ligne).
+const LIB_URLS = [
+  'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js',
+  'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js',
+  'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'
+];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all([
+    c.addAll(CORE),
+    ...LIB_URLS.map(u => fetch(u, { mode: 'cors' }).then(r => r.ok && c.put(u, r)).catch(() => {}))
+  ])).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
