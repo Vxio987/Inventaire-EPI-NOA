@@ -102,7 +102,7 @@ input.big{font:700 44px/1 "Barlow Condensed",sans-serif;text-align:center;min-he
 <body>
 <header class="top">
   <div class="tr"><a class="brand" href="#">Inventaire du bord</a><span class="st" id="st">Connexion…</span></div>
-  <nav id="nav"><a href="#" data-v="home">Étagères</a><a href="#stock-bas" data-v="stock-bas">Stock bas</a><a href="#historique" data-v="historique">Historique</a><a href="#etiquettes" data-v="etiquettes">Étiquettes QR</a></nav>
+  <nav id="nav"><a href="#" data-v="home">Étagères</a><a href="#stock-bas" data-v="stock-bas">Stock bas</a><a href="#historique" data-v="historique">Historique</a><a href="#etiquettes" data-v="etiquettes">Étiquettes QR</a><a href="#equipe" data-v="equipe" id="navTeam">Équipe</a></nav>
 </header>
 <main id="app"><p class="empty">Chargement de l’inventaire…</p></main>
 
@@ -239,6 +239,17 @@ function qrSvg(text){
   for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))p+=`M${c+4} ${r+4}h1v1h-1z`;
   return `<svg viewBox="0 0 ${n+8} ${n+8}" shape-rendering="crispEdges"><rect width="${n+8}" height="${n+8}" fill="#fff"/><path d="${p}" fill="#000"/></svg>`;
 }
+let teamBusy=false;
+function vTeam(){
+  if(!A.team)return `<p class="empty">Liste d’équipe indisponible dans cette version.</p>`;
+  if(S.team==null){if(!teamBusy){teamBusy=true;Promise.all([A.team(),Array.isArray(S.log)?S.log:A.log().catch(()=>[])]).then(([t,l])=>{S.team=t||[];if(!Array.isArray(S.log))S.log=l}).catch(()=>{S.team='err'}).finally(()=>{teamBusy=false;render()})}return `<p class="empty">Chargement de l’équipe…</p>`}
+  if(S.team==='err')return `<p class="empty">Liste indisponible sans réseau. <button data-a="reloadTeam">Réessayer</button></p>`;
+  const n={};(Array.isArray(S.log)?S.log:[]).forEach(l=>{n[l.by]=(n[l.by]||0)+1});
+  const t=[...S.team].sort((a,b)=>(b.lastSeen||0)-(a.lastSeen||0));
+  return `<h2 class="sec">Équipe · ${t.length} membre${t.length>1?'s':''}</h2><div class="foot" style="margin:0 0 8px"><span class="mute">Toutes les personnes qui ont rejoint l’inventaire avec le code d’équipe.</span><button data-a="reloadTeam">Actualiser</button></div>
+  <ul class="log">${t.map(m=>`<li><time>${m.lastSeen?fmt(m.lastSeen):'—'}</time><span><b>${esc(m.name||'?')}</b>${S.me&&m.name===S.me.name?' <span class="mute">(toi)</span>':''} <span class="mute">· arrivé le ${esc(fmt(m.joinedAt))}</span></span><span class="d">${n[m.name]||0} modif.</span></li>`).join('')||'<li class="mute">Personne pour l’instant.</li>'}</ul>
+  <p class="mute" style="font-size:14px">« Modif. » compte les 300 dernières modifications de l’historique. La date de gauche est la dernière visite.</p>`;
+}
 function vLabels(){
   const sh=[...S.shelves].sort(byCode);if(!S.sel)S.sel=new Set(sh.map(s=>s.id));
   return `<h2 class="sec">Étiquettes QR</h2>
@@ -246,12 +257,12 @@ function vLabels(){
   <div class="foot"><button class="pri" data-a="print">Imprimer (${sh.filter(s=>S.sel.has(s.id)).length})</button><button data-a="selAll">Tout cocher</button><button data-a="selNone">Tout décocher</button></div>
   <div class="labs">${sh.map(s=>`<label class="lab${S.sel.has(s.id)?' on':''}"><input type="checkbox" data-sel="${esc(s.id)}" ${S.sel.has(s.id)?'checked':''}>${qrSvg(A.link(s.id))}<div><div class="code">${esc(s.code)}</div><div><b>${esc(s.name||'')}</b></div><small>${esc(s.location||'')}<br>Scanner pour voir et corriger l’inventaire</small></div></label>`).join('')||'<p class="empty">Crée d’abord des étagères.</p>'}</div>`;
 }
-function view(){const h=decodeURIComponent(location.hash.slice(1));if(h.startsWith('etagere-'))return['shelf',h.slice(8)];if(['stock-bas','historique','etiquettes'].includes(h))return[h];return['home']}
+function view(){const h=decodeURIComponent(location.hash.slice(1));if(h.startsWith('etagere-'))return['shelf',h.slice(8)];if(['stock-bas','historique','etiquettes','equipe'].includes(h))return[h];return['home']}
 function render(){
   const [v,arg]=view(),key=v+(arg||'');
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===(v==='shelf'?'home':v)));
-  if(app.dataset.k!==key){app.dataset.k=key;app.innerHTML=(v==='home'?`<div class="bar"><input id="q" type="search" placeholder="Chercher un article, une référence…" aria-label="Rechercher" value="${esc(S.search)}"></div>`:'')+'<div id="vb"></div>';scrollTo(0,0);if(v==='historique')S.log=null}
-  $('#vb').innerHTML=v==='home'?vHome():v==='shelf'?vShelf(arg):v==='stock-bas'?vLow():v==='historique'?vLog():vLabels();
+  if(app.dataset.k!==key){app.dataset.k=key;app.innerHTML=(v==='home'?`<div class="bar"><input id="q" type="search" placeholder="Chercher un article, une référence…" aria-label="Rechercher" value="${esc(S.search)}"></div>`:'')+'<div id="vb"></div>';scrollTo(0,0);if(v==='historique')S.log=null;if(v==='equipe')S.team=null}
+  $('#vb').innerHTML=v==='home'?vHome():v==='shelf'?vShelf(arg):v==='stock-bas'?vLow():v==='historique'?vLog():v==='equipe'?vTeam():vLabels();
 }
 function status(){
   const e=$('#st'),st=A.state(),n=st.pending;let t,c='';
@@ -334,6 +345,7 @@ app.addEventListener('click',async e=>{
     case 'selNone':S.sel=new Set();render();break;
     case 'csv':A.exportCsv(csv());break;
     case 'reloadLog':S.log=null;render();break;
+    case 'reloadTeam':S.team=null;render();break;
     case 'logout':login();break;
   }
 });
@@ -349,6 +361,7 @@ const cb={
   badPin(){login('Code d’équipe incorrect ou changé. Saisis-le à nouveau.')}
 };
 function start(){started=true;A.init(cb,()=>S.me)}
+if(!A.team){const nt=document.getElementById('navTeam');if(nt)nt.remove()}
 if(A.start&&!location.hash)location.hash='etagere-'+A.start;
 recompute();render();status();
 if(S.me)start();else login();
@@ -361,8 +374,7 @@ import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gsta
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot,
          setDoc, writeBatch, increment, query, orderBy, limit, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
-/* ▶ À FAIRE : remplace ce bloc par la configuration de TON projet Firebase
-   (Console Firebase › Paramètres du projet › Vos applications › Config). */
+/* Configuration du projet Firebase « inventaire-bord » (pas un secret). */
 const firebaseConfig = {
   apiKey: "AIzaSyDstfhKX2sO5mpMs8vQjrlNguPTHRLimcw",
   authDomain: "inventaire-bord.firebaseapp.com",
@@ -378,6 +390,8 @@ const fb = initializeApp(firebaseConfig);
 const auth = getAuth(fb);
 const db = initializeFirestore(fb, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 const st = { shelves: [], items: [] };
+let seen = false, getMe = null;
+const joinedAt = u => { const t = u && u.metadata && Date.parse(u.metadata.creationTime); return isNaN(t) ? null : t; };
 let cb, online = null, inflight = 0, unsubs = [], got = { s: false, i: false };
 
 function onErr(e) { if (e && e.code === 'permission-denied') cb.badPin(); online = false; cb.status(); }
@@ -386,6 +400,10 @@ function snap(key, field) {
     st[field] = s.docs.map(d => ({ id: d.id, ...d.data() }));
     got[key] = true;
     online = !s.metadata.fromCache;
+    if (online && !seen && auth.currentUser && getMe && getMe()) {
+      seen = true;
+      setDoc(doc(db, 'team', auth.currentUser.uid), { name: getMe().name, lastSeen: Date.now(), joinedAt: joinedAt(auth.currentUser) || Date.now() }, { merge: true }).catch(() => {});
+    }
     if (got.s && got.i) cb.data({ shelves: st.shelves, items: st.items });
     cb.status();
   }, onErr);
@@ -412,9 +430,13 @@ window.startApp({
     const u = auth.currentUser || (await signInAnonymously(auth)).user;
     try { await setDoc(doc(db, 'members', u.uid), { name, pin, at: Date.now() }); }
     catch (e) { if (e.code === 'permission-denied') throw new Error('PIN'); throw e; }
+    const now = Date.now();
+    await setDoc(doc(db, 'team', u.uid), { name, lastSeen: now }, { merge: true });
+    seen = true;
+    setDoc(doc(db, 'team', u.uid), { joinedAt: joinedAt(u) || now }, { merge: true }).catch(() => {});
   },
-  init(c) {
-    cb = c;
+  init(c, me) {
+    cb = c; getMe = me;
     onAuthStateChanged(auth, u => { if (u) subscribe(); else cb.badPin(); });
   },
   refresh: () => subscribe(),
@@ -439,6 +461,10 @@ window.startApp({
   state: () => ({ online, pending: inflight }),
   async log() {
     const s = await getDocs(query(collection(db, 'log'), orderBy('at', 'desc'), limit(300)));
+    return s.docs.map(d => d.data());
+  },
+  async team() {
+    const s = await getDocs(collection(db, 'team'));
     return s.docs.map(d => d.data());
   },
   exportCsv
