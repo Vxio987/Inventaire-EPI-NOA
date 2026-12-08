@@ -437,9 +437,11 @@ function subscribe() {
   unsubs.forEach(u => u()); unsubs = [];
   const st = { shelves: null, items: null };
   const listen = key => F.onSnapshot(F.collection(db, key), { includeMetadataChanges: true }, s => {
-    if (s.metadata.hasPendingWrites) return;              // la file d'attente du téléphone fait foi tant que l'envoi n'est pas confirmé
+    // On n'accepte QUE des données confirmées par le serveur. Hors ligne, Firebase renvoie une liste vide :
+    // on l'ignore, et c'est la copie gardée sur le téléphone (plus la file d'attente) qui reste affichée.
+    if (s.metadata.fromCache || s.metadata.hasPendingWrites) return;
     st[key] = s.docs.map(d => ({ id: d.id, ...d.data() }));
-    if (!s.metadata.fromCache) online = true;
+    online = true;
     if (st.shelves && st.items) cb.data({ shelves: st.shelves, items: st.items });
     status();
   }, e => {
