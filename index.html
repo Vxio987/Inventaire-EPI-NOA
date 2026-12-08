@@ -154,6 +154,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const ls = {get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const r2 = n => Math.round(n*100)/100;
 const S = {base:ls.get('inv-cache',{shelves:[],items:[],at:0}), shelves:[], items:[], log:null, search:'', sel:null, pend:{}, me:ls.get('inv-user',null), ready:false};
+S.ready=!!S.base.at;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
 const slug = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
 const fmt = t => t ? new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
@@ -209,6 +210,7 @@ function vHome(){
   <div class="grid">${sh.map(card).join('')}<button class="card add" data-a="newShelf">+ Nouvelle étagère</button></div>
   ${!sh.length?`<p class="empty">${S.ready?'Aucune étagère pour l’instant. Crée la première, puis imprime son QR code dans « Étiquettes QR ».':'Chargement de l’inventaire…'}</p>`:''}
   <div class="foot">${A.exportCsv?'<button data-a="csv">Exporter l’inventaire (CSV)</button>':''}${A.sheetHint?`<span class="mute">${esc(A.sheetHint)}</span>`:''}</div>
+  ${A.offlineReady&&A.offlineReady()!==null?`<p class="who" style="margin-top:18px;color:${A.offlineReady()?'var(--ok)':'var(--warn)'}">${A.offlineReady()?'✓ Prêt pour le hors ligne sur cet appareil':'⚠ Pas encore prêt pour le hors ligne : ouvre l’appli une fois avec du réseau, dans Safari ou Chrome.'}</p>`:''}
   <p class="who">Connecté : <b>${esc(S.me?S.me.name:'')}</b> <button data-a="logout">Changer</button></p>`;
 }
 function vShelf(id){
@@ -358,6 +360,10 @@ let started=false;
 const cb={
   data(d){S.base={shelves:d.shelves||[],items:d.items||[],at:Date.now()};ls.set('inv-cache',S.base);S.ready=true;recompute();render();status()},
   status,
+  render:()=>render(),
+  refresh(){recompute();render();status()},
+  items:()=>S.items,
+  notify:m=>toast(m),
   badPin(){login('Code d’équipe incorrect ou changé. Saisis-le à nouveau.')}
 };
 function start(){started=true;A.init(cb,()=>S.me)}
@@ -368,11 +374,13 @@ if(S.me)start();else login();
 };
 </script>
 <script type="module">
-/* Adaptateur Firebase (Firestore + connexion anonyme), avec mode hors ligne. */
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot,
-         setDoc, writeBatch, increment, query, orderBy, limit, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+/* Adaptateur Firebase — hors ligne d'abord.
+   - L'appli démarre tout de suite avec les données gardées sur le téléphone.
+   - Chaque modification est mise dans une file d'attente sur le téléphone, puis envoyée quand le réseau répond.
+   - Chaque envoi porte un identifiant unique : une modification n'est jamais comptée deux fois. */
+const G = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const LIBS = [G + 'firebase-app.js', G + 'firebase-auth.js', G + 'firebase-firestore.js',
+              'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'];
 
 /* Configuration du projet Firebase « inventaire-bord » (pas un secret). */
 const firebaseConfig = {
@@ -384,37 +392,135 @@ const firebaseConfig = {
   appId: "1:503338068592:web:535853e13e21a57910a2b5"
 };
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+let cb, getMe, fb = null, loading = null, queue = [], busy = false, online = null, unsubs = [], seen = false, ready = null;
+try { queue = JSON.parse(localStorage.getItem('inv-q') || '[]'); } catch (e) {}
+const saveQ = () => { try { localStorage.setItem('inv-q', JSON.stringify(queue)); } catch (e) {} };
+const status = () => cb && cb.status();
+const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), ms))]);
 
-const fb = initializeApp(firebaseConfig);
-const auth = getAuth(fb);
-const db = initializeFirestore(fb, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
-const st = { shelves: [], items: [] };
-let seen = false, getMe = null;
-const joinedAt = u => { const t = u && u.metadata && Date.parse(u.metadata.creationTime); return isNaN(t) ? null : t; };
-let cb, online = null, inflight = 0, unsubs = [], got = { s: false, i: false };
-
-function onErr(e) { if (e && e.code === 'permission-denied') cb.badPin(); online = false; cb.status(); }
-function snap(key, field) {
-  return onSnapshot(collection(db, field), { includeMetadataChanges: true }, s => {
-    st[field] = s.docs.map(d => ({ id: d.id, ...d.data() }));
-    got[key] = true;
-    online = !s.metadata.fromCache;
-    if (online && !seen && auth.currentUser && getMe && getMe()) {
-      seen = true;
-      setDoc(doc(db, 'team', auth.currentUser.uid), { name: getMe().name, lastSeen: Date.now(), joinedAt: joinedAt(auth.currentUser) || Date.now() }, { merge: true }).catch(() => {});
-    }
-    if (got.s && got.i) cb.data({ shelves: st.shelves, items: st.items });
-    cb.status();
-  }, onErr);
+/* ---------- mise en mémoire pour le hors ligne ---------- */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.ready.then(checkReady).catch(() => {});
 }
+async function checkReady() {
+  try {
+    const all = await Promise.all([...LIBS, location.pathname].map(u => caches.match(u)));
+    ready = all.every(Boolean);
+  } catch (e) { ready = false; }
+  cb && cb.render && cb.render();
+}
+
+/* ---------- Firebase, chargé à la demande ---------- */
+function loadFb() {
+  if (fb) return Promise.resolve(fb);
+  if (!loading) loading = (async () => {
+    const [A, Au, F] = await Promise.all([import(G + 'firebase-app.js'), import(G + 'firebase-auth.js'), import(G + 'firebase-firestore.js')]);
+    const app = A.initializeApp(firebaseConfig);
+    const auth = Au.getAuth(app);
+    const db = F.initializeFirestore(app, { localCache: F.memoryLocalCache() });
+    fb = { Au, F, auth, db };
+    return fb;
+  })().catch(e => { loading = null; throw e; });
+  return loading;
+}
+async function user() {
+  const { auth } = await loadFb();
+  await auth.authStateReady();
+  if (!auth.currentUser) throw { code: 'no-auth' };
+  return auth.currentUser;
+}
+
+/* ---------- lecture en direct ---------- */
 function subscribe() {
-  unsubs.forEach(u => u());
-  got = { s: false, i: false };
-  unsubs = [snap('s', 'shelves'), snap('i', 'items')];
+  const { F, db } = fb;
+  unsubs.forEach(u => u()); unsubs = [];
+  const st = { shelves: null, items: null };
+  const listen = key => F.onSnapshot(F.collection(db, key), { includeMetadataChanges: true }, s => {
+    if (s.metadata.hasPendingWrites) return;              // la file d'attente du téléphone fait foi tant que l'envoi n'est pas confirmé
+    st[key] = s.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (!s.metadata.fromCache) online = true;
+    if (st.shelves && st.items) cb.data({ shelves: st.shelves, items: st.items });
+    status();
+  }, e => {
+    unsubs.forEach(u => u()); unsubs = [];
+    if (e && e.code === 'permission-denied') cb.badPin(); else online = false;
+    status();
+  });
+  unsubs = [listen('shelves'), listen('items')];
 }
-addEventListener('online', () => cb && cb.status());
-addEventListener('offline', () => { online = false; cb && cb.status(); });
+
+/* ---------- envoi de la file d'attente ---------- */
+function commit(op) {
+  const { F, db } = fb, b = F.writeBatch(db), now = op.at, by = op.by;
+  const L = () => op.log && b.set(F.doc(db, 'log', op.uid), { itemId: op.id || '', name: op.name || '', shelfCode: op.shelfCode || '',
+    before: op.log.before, after: op.log.after, kind: op.log.kind, by, at: now });
+  switch (op.t) {
+    case 'delta': b.update(F.doc(db, 'items', op.id), { qty: F.increment(op.d), updatedAt: now, updatedBy: by }); L(); break;
+    case 'count': b.update(F.doc(db, 'items', op.id), { qty: op.after, updatedAt: now, updatedBy: by, countedAt: now }); L(); break;
+    case 'saveItem': { const { id, ...d } = op.item; b.set(F.doc(db, 'items', id), { ...d, updatedAt: now, updatedBy: by, ...(op.log ? { countedAt: now } : {}) }, { merge: true }); L(); break; }
+    case 'delItem': b.delete(F.doc(db, 'items', op.id)); L(); break;
+    case 'saveShelf': { const { id, ...d } = op.shelf; b.set(F.doc(db, 'shelves', id), d, { merge: true }); break; }
+    case 'delShelf': (op.itemIds || []).forEach(i => b.delete(F.doc(db, 'items', i))); b.delete(F.doc(db, 'shelves', op.id)); break;
+    case 'check': b.update(F.doc(db, 'shelves', op.id), { checkedAt: now, checkedBy: by }); break;
+  }
+  return b.commit();
+}
+async function flush() {
+  if (busy || !queue.length) return;
+  busy = true;
+  try {
+    const u = await timeout(user(), 10000);
+    while (queue.length) {
+      const op = queue[0];
+      try { await timeout(commit(op), 15000); }
+      catch (e) {
+        const c = e && e.code;
+        if (c === 'permission-denied' && op.log) {          // déjà envoyée avant une coupure ? alors c'est fait
+          const d = await timeout(fb.F.getDoc(fb.F.doc(fb.db, 'log', op.uid)), 10000).catch(() => null);
+          if (d && d.exists()) { queue.shift(); saveQ(); continue; }
+        }
+        if (c === 'permission-denied' && ['delta', 'count', 'saveItem'].includes(op.t)) {
+          // Membre bien reconnu ? Alors c'est la protection : un recomptage plus récent existe déjà.
+          const m = await timeout(fb.F.getDoc(fb.F.doc(fb.db, 'members', u.uid)), 10000).catch(() => null);
+          if (m && m.exists()) {
+            queue.shift(); saveQ();
+            cb.notify && cb.notify(`« ${op.name || 'Article'} » : modification hors ligne ignorée, un recomptage plus récent existe.`);
+            continue;
+          }
+        }
+        if (c === 'permission-denied') { cb.badPin(); break; }
+        if (c === 'not-found' || c === 'invalid-argument') { queue.shift(); saveQ(); continue; }  // article supprimé entre-temps
+        online = false; break;                               // pas de réseau : on réessaiera
+      }
+      queue.shift(); saveQ(); online = true;
+      cb.refresh && cb.refresh();
+    }
+  } catch (e) {
+    if (e && e.code === 'no-auth') cb.badPin(); else online = false;
+  }
+  busy = false; cb.refresh ? cb.refresh() : status();
+}
+
+/* ---------- connexion au retour du réseau ---------- */
+async function connect() {
+  try {
+    const u = await timeout(user(), 10000);
+    if (!unsubs.length) subscribe();
+    flush();
+    if (!seen && getMe && getMe()) {
+      seen = true;
+      const t = Date.parse(u.metadata && u.metadata.creationTime);
+      fb.F.setDoc(fb.F.doc(fb.db, 'team', u.uid), { name: getMe().name, lastSeen: Date.now(), joinedAt: isNaN(t) ? Date.now() : t }, { merge: true }).catch(() => { seen = false; });
+    }
+  } catch (e) {
+    if (e && e.code === 'no-auth') cb.badPin(); else online = false;
+    status();
+  }
+}
+addEventListener('online', connect);
+addEventListener('offline', () => { online = false; status(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
 
 function exportCsv(text) {
   const a = document.createElement('a');
@@ -427,44 +533,34 @@ function exportCsv(text) {
 window.startApp({
   link: id => location.origin + location.pathname + '#etagere-' + id,
   async login(name, pin) {
-    const u = auth.currentUser || (await signInAnonymously(auth)).user;
-    try { await setDoc(doc(db, 'members', u.uid), { name, pin, at: Date.now() }); }
-    catch (e) { if (e.code === 'permission-denied') throw new Error('PIN'); throw e; }
-    const now = Date.now();
-    await setDoc(doc(db, 'team', u.uid), { name, lastSeen: now }, { merge: true });
-    seen = true;
-    setDoc(doc(db, 'team', u.uid), { joinedAt: joinedAt(u) || now }, { merge: true }).catch(() => {});
+    const { Au, F, auth, db } = await loadFb();
+    const u = auth.currentUser || (await Au.signInAnonymously(auth)).user;
+    try { await timeout(F.setDoc(F.doc(db, 'members', u.uid), { name, pin, at: Date.now() }), 15000); }
+    catch (e) { if (e && e.code === 'permission-denied') throw new Error('PIN'); throw e; }
+    seen = false;
   },
   init(c, me) {
     cb = c; getMe = me;
-    onAuthStateChanged(auth, u => { if (u) subscribe(); else cb.badPin(); });
+    connect();
+    setTimeout(() => { if (online !== true) { online = false; status(); } }, 8000);
+    setInterval(() => { if (!document.hidden && (queue.length || !unsubs.length)) connect(); }, 20000);
   },
-  refresh: () => subscribe(),
+  refresh: () => { unsubs.forEach(u => u()); unsubs = []; connect(); },
   send(op) {
-    const b = writeBatch(db), now = op.at, by = op.by;
-    const L = () => op.log && b.set(doc(collection(db, 'log')), { itemId: op.id || '', name: op.name || '', shelfCode: op.shelfCode || '',
-      before: op.log.before, after: op.log.after, kind: op.log.kind, by, at: now });
-    switch (op.t) {
-      case 'delta': b.update(doc(db, 'items', op.id), { qty: increment(op.d), updatedAt: now, updatedBy: by }); L(); break;
-      case 'count': b.update(doc(db, 'items', op.id), { qty: op.after, updatedAt: now, updatedBy: by }); L(); break;
-      case 'saveItem': { const { id, ...d } = op.item; b.set(doc(db, 'items', id), { ...d, updatedAt: now, updatedBy: by }, { merge: true }); L(); break; }
-      case 'delItem': b.delete(doc(db, 'items', op.id)); L(); break;
-      case 'saveShelf': { const { id, ...d } = op.shelf; b.set(doc(db, 'shelves', id), d, { merge: true }); break; }
-      case 'delShelf': st.items.filter(i => i.shelf === op.id).forEach(i => b.delete(doc(db, 'items', i.id))); b.delete(doc(db, 'shelves', op.id)); break;
-      case 'check': b.update(doc(db, 'shelves', op.id), { checkedAt: now, checkedBy: by }); break;
-    }
-    inflight++;
-    b.commit().catch(e => { if (e.code === 'permission-denied') cb.badPin(); })
-      .finally(() => { inflight--; cb.status(); });
+    if (op.t === 'delShelf') op.itemIds = (cb.items ? cb.items() : []).filter(i => i.shelf === op.id).map(i => i.id);
+    queue.push(op); saveQ(); status(); flush();
   },
-  pending: () => [],
-  state: () => ({ online, pending: inflight }),
+  pending: () => queue,
+  state: () => ({ online, pending: queue.length }),
+  offlineReady: () => ready,
   async log() {
-    const s = await getDocs(query(collection(db, 'log'), orderBy('at', 'desc'), limit(300)));
+    const { F, db } = await timeout(loadFb(), 8000);
+    const s = await timeout(F.getDocs(F.query(F.collection(db, 'log'), F.orderBy('at', 'desc'), F.limit(300))), 10000);
     return s.docs.map(d => d.data());
   },
   async team() {
-    const s = await getDocs(collection(db, 'team'));
+    const { F, db } = await timeout(loadFb(), 8000);
+    const s = await timeout(F.getDocs(F.collection(db, 'team')), 10000);
     return s.docs.map(d => d.data());
   },
   exportCsv
