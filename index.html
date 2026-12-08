@@ -108,7 +108,7 @@ input.big{font:700 44px/1 "Barlow Condensed",sans-serif;text-align:center;min-he
 
 <dialog id="dLogin"><form id="fLogin">
   <h2>Bienvenue à bord</h2>
-  <p class="mute" style="margin:0">Ton prénom apparaîtra dans l’historique des modifications. Le code d’équipe t’est donné par le responsable de l’inventaire.</p>
+  <p class="mute" style="margin:0">Indique ton prénom : il apparaîtra dans l’historique, pour savoir qui a modifié l’inventaire.</p>
   <label>Prénom<input name="name" required maxlength="30" autocomplete="given-name"></label>
   <label>Code d’équipe<input name="pin" required maxlength="30" autocomplete="off"></label>
   <p class="err" id="eLogin" hidden></p>
@@ -153,6 +153,8 @@ const $ = s => document.querySelector(s), app = $('#app');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ls = {get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const r2 = n => Math.round(n*100)/100;
+const urlKey=(new URLSearchParams(location.search).get('k')||'').trim().toUpperCase();
+if(location.search)history.replaceState(null,'',location.pathname+location.hash);
 const S = {base:ls.get('inv-cache',{shelves:[],items:[],at:0}), shelves:[], items:[], log:null, search:'', sel:null, pend:{}, me:ls.get('inv-user',null), ready:false};
 S.ready=!!S.base.at;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
@@ -211,7 +213,7 @@ function vHome(){
   ${!sh.length?`<p class="empty">${S.ready?'Aucune étagère pour l’instant. Crée la première, puis imprime son QR code dans « Étiquettes QR ».':'Chargement de l’inventaire…'}</p>`:''}
   <div class="foot">${A.exportCsv?'<button data-a="csv">Exporter l’inventaire (CSV)</button>':''}${A.sheetHint?`<span class="mute">${esc(A.sheetHint)}</span>`:''}</div>
   ${A.offlineReady&&A.offlineReady()!==null?`<p class="who" style="margin-top:18px;color:${A.offlineReady()?'var(--ok)':'var(--warn)'}">${A.offlineReady()?'✓ Prêt pour le hors ligne sur cet appareil':'⚠ Pas encore prêt pour le hors ligne : ouvre l’appli une fois avec du réseau, dans Safari ou Chrome.'}</p>`:''}
-  <p class="who">Connecté : <b>${esc(S.me?S.me.name:'')}</b> <button data-a="logout">Changer</button></p>`;
+  <p class="who">Connecté : <b>${esc(S.me?S.me.name:'')}</b> <button data-a="logout">Changer de prénom</button></p>`;
 }
 function vShelf(id){
   const sh=shelfOf(id);if(!sh)return `<p class="empty">${S.ready?'Étagère introuvable.':'Chargement…'} <a href="#">Toutes les étagères</a></p>`;
@@ -255,9 +257,9 @@ function vTeam(){
 function vLabels(){
   const sh=[...S.shelves].sort(byCode);if(!S.sel)S.sel=new Set(sh.map(s=>s.id));
   return `<h2 class="sec">Étiquettes QR</h2>
-  <p class="note">Chaque QR code ouvre directement la page de son étagère. Coche les étagères, appuie sur « Imprimer » (2 étiquettes par ligne sur une feuille A4), puis colle chaque étiquette sur son étagère. Pense à les plastifier : à bord, l’humidité abîme vite le papier.</p>
+  <p class="note">Chaque QR code ouvre directement la page de son étagère et contient le code d’équipe : il suffit de scanner, sans rien taper. Coche les étagères, appuie sur « Imprimer » (2 étiquettes par ligne sur une feuille A4), puis colle chaque étiquette sur son étagère. Pense à les plastifier : à bord, l’humidité abîme vite le papier.</p>
   <div class="foot"><button class="pri" data-a="print">Imprimer (${sh.filter(s=>S.sel.has(s.id)).length})</button><button data-a="selAll">Tout cocher</button><button data-a="selNone">Tout décocher</button></div>
-  <div class="labs">${sh.map(s=>`<label class="lab${S.sel.has(s.id)?' on':''}"><input type="checkbox" data-sel="${esc(s.id)}" ${S.sel.has(s.id)?'checked':''}>${qrSvg(A.link(s.id))}<div><div class="code">${esc(s.code)}</div><div><b>${esc(s.name||'')}</b></div><small>${esc(s.location||'')}<br>Scanner pour voir et corriger l’inventaire</small></div></label>`).join('')||'<p class="empty">Crée d’abord des étagères.</p>'}</div>`;
+  <div class="labs">${sh.map(s=>`<label class="lab${S.sel.has(s.id)?' on':''}"><input type="checkbox" data-sel="${esc(s.id)}" ${S.sel.has(s.id)?'checked':''}>${qrSvg(A.link(s.id,S.me&&S.me.pin))}<div><div class="code">${esc(s.code)}</div><div><b>${esc(s.name||'')}</b></div><small>${esc(s.location||'')}<br>Scanner pour voir et corriger l’inventaire</small></div></label>`).join('')||'<p class="empty">Crée d’abord des étagères.</p>'}</div>`;
 }
 function view(){const h=decodeURIComponent(location.hash.slice(1));if(h.startsWith('etagere-'))return['shelf',h.slice(8)];if(['stock-bas','historique','etiquettes','equipe'].includes(h))return[h];return['home']}
 function render(){
@@ -318,10 +320,16 @@ $('#fShelf').addEventListener('submit',e=>{
 $('#bDelShelf').addEventListener('click',async()=>{const s=shelfOf(editShelf);if(!s)return;$('#dShelf').close();const n=S.items.filter(i=>i.shelf===s.id).length;
   if(!await confirmBox(`Supprimer l’étagère ${s.code}${n?` et ses ${n} article(s)`:''} ? Son QR code ne fonctionnera plus.`))return;
   location.hash='';send({t:'delShelf',id:s.id})});
-function login(err){const f=$('#fLogin');if(S.me){f.name.value=S.me.name;f.pin.value=''}$('#eLogin').hidden=!err;$('#eLogin').textContent=err||'';$('#dLogin').showModal()}
-$('#dLogin').addEventListener('cancel',e=>{if(!S.me)e.preventDefault()});
+function login(err){const f=$('#fLogin'),needPin=!!err||!S.me||!S.me.pin;
+  f.name.value=S.me&&S.me.name||'';f.pin.value='';
+  f.pin.closest('label').hidden=!needPin;f.pin.required=needPin;
+  $('#eLogin').hidden=!err;$('#eLogin').textContent=err||'';$('#dLogin').showModal()}
+$('#dLogin').addEventListener('cancel',e=>{if(!S.me||!S.me.pin||!S.me.name)e.preventDefault()});
 $('#fLogin').addEventListener('submit',async e=>{
-  e.preventDefault();const name=e.target.name.value.trim(),pin=e.target.pin.value.trim().toUpperCase();if(!name||!pin)return;
+  e.preventDefault();const name=e.target.name.value.trim(),pin=(e.target.pin.closest('label').hidden?(S.me&&S.me.pin):e.target.pin.value).trim().toUpperCase();if(!name||!pin)return;
+  if(e.target.pin.closest('label').hidden){S.me={name,pin};ls.set('inv-user',S.me);$('#dLogin').close();
+    if(started){A.login(name,pin).then(()=>A.refresh&&A.refresh()).catch(err=>{if(String(err&&err.message||err).includes('PIN'))login('Code d’équipe incorrect. Saisis-le à nouveau.')})}else start();
+    render();return}
   const b=$('#bLogin');b.disabled=true;b.textContent='Vérification…';
   try{await A.login(name,pin);S.me={name,pin};ls.set('inv-user',S.me);$('#dLogin').close();started?A.refresh&&A.refresh():start()}
   catch(err){$('#eLogin').hidden=false;$('#eLogin').textContent=String(err&&err.message||err).includes('PIN')?'Code d’équipe incorrect.':'Impossible de vérifier le code : vérifie le réseau.'}
@@ -370,7 +378,8 @@ function start(){started=true;A.init(cb,()=>S.me)}
 if(!A.team){const nt=document.getElementById('navTeam');if(nt)nt.remove()}
 if(A.start&&!location.hash)location.hash='etagere-'+A.start;
 recompute();render();status();
-if(S.me)start();else login();
+if(urlKey&&(!S.me||S.me.pin!==urlKey)){S.me={name:(S.me&&S.me.name)||'',pin:urlKey};ls.set('inv-user',S.me)}
+if(S.me&&S.me.pin&&S.me.name)start();else login();
 };
 </script>
 <script type="module">
@@ -402,6 +411,14 @@ const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout((
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.ready.then(checkReady).catch(() => {});
+  if (navigator.serviceWorker.controller) {
+    let done = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (done) return; done = true;
+      const open = document.querySelector('dialog[open]');
+      if (open) open.addEventListener('close', () => location.reload(), { once: true }); else location.reload();
+    });
+  }
 }
 async function checkReady() {
   try {
@@ -424,6 +441,24 @@ function loadFb() {
   })().catch(e => { loading = null; throw e; });
   return loading;
 }
+async function doLogin(name, pin) {
+  const { Au, F, auth, db } = await loadFb();
+  const u = auth.currentUser || (await timeout(Au.signInAnonymously(auth), 15000)).user;
+  try { await timeout(F.setDoc(F.doc(db, 'members', u.uid), { name, pin, at: Date.now() }), 15000); }
+  catch (e) { if (e && e.code === 'permission-denied') throw new Error('PIN'); throw e; }
+  seen = false;
+  return u;
+}
+/* Rejoint l'équipe sans rien demander, grâce au code contenu dans le QR. */
+async function ensureUser() {
+  try { return await timeout(user(), 10000); }
+  catch (e) {
+    const me = getMe && getMe();
+    if (e && e.code === 'no-auth' && me && me.pin) return doLogin(me.name, me.pin);
+    throw e;
+  }
+}
+const isPin = e => !!(e && ((e.message && String(e.message).includes('PIN')) || e.code === 'no-auth'));
 async function user() {
   const { auth } = await loadFb();
   await auth.authStateReady();
@@ -472,7 +507,7 @@ async function flush() {
   if (busy || !queue.length) return;
   busy = true;
   try {
-    const u = await timeout(user(), 10000);
+    const u = await ensureUser();
     while (queue.length) {
       const op = queue[0];
       try { await timeout(commit(op), 15000); }
@@ -499,7 +534,7 @@ async function flush() {
       cb.refresh && cb.refresh();
     }
   } catch (e) {
-    if (e && e.code === 'no-auth') cb.badPin(); else online = false;
+    if (isPin(e)) cb.badPin(); else online = false;
   }
   busy = false; cb.refresh ? cb.refresh() : status();
 }
@@ -507,7 +542,7 @@ async function flush() {
 /* ---------- connexion au retour du réseau ---------- */
 async function connect() {
   try {
-    const u = await timeout(user(), 10000);
+    const u = await ensureUser();
     if (!unsubs.length) subscribe();
     flush();
     if (!seen && getMe && getMe()) {
@@ -516,7 +551,7 @@ async function connect() {
       fb.F.setDoc(fb.F.doc(fb.db, 'team', u.uid), { name: getMe().name, lastSeen: Date.now(), joinedAt: isNaN(t) ? Date.now() : t }, { merge: true }).catch(() => { seen = false; });
     }
   } catch (e) {
-    if (e && e.code === 'no-auth') cb.badPin(); else online = false;
+    if (isPin(e)) cb.badPin(); else online = false;
     status();
   }
 }
@@ -533,14 +568,8 @@ function exportCsv(text) {
 }
 
 window.startApp({
-  link: id => location.origin + location.pathname + '#etagere-' + id,
-  async login(name, pin) {
-    const { Au, F, auth, db } = await loadFb();
-    const u = auth.currentUser || (await Au.signInAnonymously(auth)).user;
-    try { await timeout(F.setDoc(F.doc(db, 'members', u.uid), { name, pin, at: Date.now() }), 15000); }
-    catch (e) { if (e && e.code === 'permission-denied') throw new Error('PIN'); throw e; }
-    seen = false;
-  },
+  link: (id, pin) => location.origin + location.pathname + (pin ? '?k=' + encodeURIComponent(pin) : '') + '#etagere-' + id,
+  async login(name, pin) { await doLogin(name, pin); },
   init(c, me) {
     cb = c; getMe = me;
     connect();

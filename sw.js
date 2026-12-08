@@ -1,7 +1,7 @@
 /* Service worker — garde l'appli sur le téléphone pour qu'elle s'ouvre TOUJOURS, même sans réseau
    ou sur un wifi de bord connecté mais sans internet.
-   Stratégie : on affiche d'abord la copie du téléphone, puis on met à jour la copie en arrière-plan. */
-const CACHE = 'inventaire-v3';
+   Ouverture : on essaie le réseau pendant 3 secondes (pour avoir la dernière version), sinon la copie du téléphone. */
+const CACHE = 'inventaire-v4';
 const SHELL = ['./', './index.html', './manifest.json', './icon.svg'];
 const LIB_URLS = [
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js',
@@ -47,15 +47,18 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
 
-  // Ouverture de l'appli (y compris par un QR code) : la copie du téléphone d'abord.
+  // Ouverture de l'appli (y compris par un QR code) : réseau 3 s maximum, sinon la copie du téléphone.
   if (req.mode === 'navigate' && u.origin === location.origin) {
     e.respondWith((async () => {
       const c = await caches.open(CACHE);
       const cached = await c.match('./') || await c.match('./index.html');
-      const fresh = update(c, req, './');
-      if (cached) { e.waitUntil(fresh); return cached; }
-      return (await fresh) || new Response('<h1>Hors ligne</h1><p>Ouvre l’appli une fois avec du réseau.</p>',
+      const fresh = fetch(req).then(r => { if (r && r.ok) c.put('./', r.clone()); return r; }).catch(() => null);
+      if (!cached) return (await fresh) || new Response('<h1>Hors ligne</h1><p>Scanne le QR code une fois avec du réseau.</p>',
         { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      const r = await Promise.race([fresh, new Promise(res => setTimeout(() => res(null), 3000))]);
+      if (r && r.ok) return r;
+      e.waitUntil(fresh);
+      return cached;
     })());
     return;
   }
