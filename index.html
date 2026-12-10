@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Inventaire du bord</title>
+<title>Inventaire Store EPI-NOA</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0b4f6c">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-title" content="Store EPI-NOA">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -101,7 +102,7 @@ input.big{font:700 44px/1 "Barlow Condensed",sans-serif;text-align:center;min-he
 </head>
 <body>
 <header class="top">
-  <div class="tr"><a class="brand" href="#">Inventaire du bord</a><span class="st" id="st">Connexion…</span></div>
+  <div class="tr"><a class="brand" href="#">Inventaire Store EPI-NOA</a><span class="st" id="st">Connexion…</span></div>
   <nav id="nav"><a href="#" data-v="home">Étagères</a><a href="#stock-bas" data-v="stock-bas">Stock bas</a><a href="#historique" data-v="historique">Historique</a><a href="#etiquettes" data-v="etiquettes">Étiquettes QR</a><a href="#equipe" data-v="equipe" id="navTeam">Équipe</a></nav>
 </header>
 <main id="app"><p class="empty">Chargement de l’inventaire…</p></main>
@@ -134,7 +135,7 @@ input.big{font:700 44px/1 "Barlow Condensed",sans-serif;text-align:center;min-he
 <dialog id="dShelf"><form id="fShelf">
   <h2 id="tShelf">Étagère</h2>
   <label>Code (écrit sur l’étiquette) *<input name="code" required maxlength="12" placeholder="A1"></label>
-  <label>Nom<input name="name" maxlength="60" placeholder="Pièces pompes"></label>
+  <label>Nom<input name="name" maxlength="120" placeholder="Pièces pompes"></label>
   <label>Emplacement<input name="location" maxlength="80" placeholder="Magasin pont 2, bâbord"></label>
   <p class="mute" id="pShelf" style="margin:0;font-size:14px">Changer le code ou le nom ne change pas le QR code : l’étiquette déjà collée reste valable.</p>
   <div class="dact"><button type="button" class="del" id="bDelShelf">Supprimer</button><span></span><button type="button" data-close>Annuler</button><button class="pri">Enregistrer</button></div>
@@ -562,7 +563,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) conn
 function exportCsv(text) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-  a.download = 'Inventaire du bord.csv';
+  a.download = 'Inventaire Store EPI-NOA.csv';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
